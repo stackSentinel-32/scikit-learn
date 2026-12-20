@@ -1177,3 +1177,64 @@ def test_bagging_without_support_metadata_routing(model):
     metadata routing."""
     model = clone(model)
     model.fit(iris.data, iris.target)
+
+
+@pytest.mark.parametrize(
+    "bagging_class, dummy_class",
+    [
+        (BaggingClassifier, DummyClassifier),
+        (BaggingRegressor, DummyRegressor),
+    ],
+)
+@pytest.mark.parametrize(
+    "max_features, bootstrap_features",
+    [
+        (0.5, False),
+        (1.0, True),
+        (0.5, True),
+        (1.0, False),
+    ],
+)
+@pytest.mark.parametrize("request_sample_weight", [True, False])
+@config_context(enable_metadata_routing=True)
+def test_bagging_validation_feature_alignment(
+    bagging_class,
+    dummy_class,
+    max_features,
+    bootstrap_features,
+    request_sample_weight,
+):
+    """Check that X_val receives the same feature selection as X."""
+
+    class RecordingEstimator(dummy_class):
+        def fit(self, X, y, sample_weight=None, X_val=None):
+            self.X_val_ = X_val
+            return super().fit(X, y, sample_weight=sample_weight)
+
+    rng = np.random.RandomState(42)
+    X = rng.standard_normal((100, 10))
+    y = rng.randint(0, 2, size=100)
+    X_val = rng.standard_normal((25, 10))
+
+    estimator = RecordingEstimator().set_fit_request(
+        X_val=True,
+        sample_weight=request_sample_weight,
+    )
+
+    model = bagging_class(
+        estimator=estimator,
+        n_estimators=3,
+        max_features=max_features,
+        bootstrap_features=bootstrap_features,
+        random_state=0,
+    )
+
+    model.fit(X, y, X_val=X_val)
+
+    for fitted_estimator, features in zip(
+        model.estimators_, model.estimators_features_
+    ):
+        assert_array_equal(
+            fitted_estimator.X_val_,
+            X_val[:, features],
+        )

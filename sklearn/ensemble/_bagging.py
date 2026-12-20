@@ -161,6 +161,13 @@ def _parallel_build_estimators(
 
         fit_params_ = fit_params.copy()
 
+        # Apply the same feature selection to validation data as to X.
+        if requires_feature_indexing and fit_params_.get("X_val") is not None:
+            X_val = fit_params_["X_val"]
+            if not hasattr(X_val, "shape"):
+                X_val = np.asarray(X_val)
+            fit_params_["X_val"] = safe_indexing(X_val, features, axis=1)
+
         # Note: Row sampling can be achieved either through setting sample_weight or
         # by indexing. The former is more memory efficient. Therefore, use this method
         # if possible, otherwise use indexing.
